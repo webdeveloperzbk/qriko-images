@@ -1,0 +1,44 @@
+#!/sbin/openrc-run
+
+supervisor=supervise-daemon
+retry="TERM/70/KILL/5"
+respawn_max=0
+respawn_delay=5
+
+name="Laravel scheduler"
+description="Runs cron for the Laravel scheduler"
+directory="${SRC_CONTAINER}"
+command="/usr/sbin/crond"
+command_args="-f"
+# crond starts as root and runs the installed crontab as the application user.
+pidfile="/var/run/${RC_SVCNAME}.pid"
+output_log="${SRC_CONTAINER}/storage/logs/${RC_SVCNAME}.log"
+error_log="${SRC_CONTAINER}/storage/logs/${RC_SVCNAME}.err"
+
+daemon_running() {
+    local daemon_pid
+    daemon_pid="$(service_get_value child_pid)"
+    case "$daemon_pid" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$daemon_pid" 2>/dev/null || return 1
+    [ -r "/proc/${daemon_pid}/cmdline" ] || return 1
+    tr '\0' '\n' < "/proc/${daemon_pid}/cmdline" | grep -Fxq -- "$command"
+}
+
+start_post() {
+    local attempts=0
+    while [ "$attempts" -lt 50 ]; do
+        daemon_running && return 0
+        attempts=$((attempts + 1))
+        sleep 0.1
+    done
+    eerror "The scheduler daemon did not start; inspect ${error_log}"
+    return 1
+}
+
+status() {
+    supervise_status || return $?
+    if ! daemon_running; then
+        eerror "The scheduler daemon is not running"
+        return 1
+    fi
+}

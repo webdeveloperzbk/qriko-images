@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+
+supervisor=supervise-daemon
+respawn_max=0
+respawn_delay=10
+
+name="Laravel Reverb"
+description="Starts Laravel WebSocket server"
+directory="${SRC_CONTAINER}"
+command="/usr/local/bin/php"
+command_args="${SRC_CONTAINER}/artisan reverb:start --host=${REVERB_SERVER_HOST} --port=${REVERB_SERVER_PORT} --no-interaction"
+command_user="${USER_NAME}:${GROUP_NAME}"
+pidfile="/var/run/${RC_SVCNAME}.pid"
+output_log="${SRC_CONTAINER}/storage/logs/${RC_SVCNAME}.log"
+error_log="${SRC_CONTAINER}/storage/logs/${RC_SVCNAME}.err"

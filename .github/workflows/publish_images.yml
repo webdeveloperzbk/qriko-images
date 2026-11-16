@@ -1,0 +1,124 @@
+name: Publish Menufolio Docker images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .env
+      - .gitignore
+      - build-env.sh
+      - certs/**
+      - common_php_8.5.x/**
+      - runtime/**
+      - frontend_ssr/**
+      - frontend_hmr/**
+      - nginx/**
+      - .github/workflows/publish_images.yml
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Images to publish
+        type: choice
+        options: [all, php-apps]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-menufolio-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ matrix.image }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: runtime
+            directory: runtime
+            script: buildx.txt
+          - image: Frontend SSR
+            directory: frontend_ssr
+            script: buildx.txt
+          - image: Frontend HMR
+            directory: frontend_hmr/local
+            script: buildx.txt
+          - image: PHP CLI local
+            directory: common_php_8.5.x/local
+            script: build.sh
+          - image: PHP CLI production
+            directory: common_php_8.5.x/production
+            script: build.sh
+          - image: Nginx local
+            directory: nginx/local
+            script: buildx.txt
+          - image: Nginx production
+            directory: nginx/production
+            script: buildx.txt
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Select affected images
+        id: select
+        env:
+          IMAGE_DIRECTORY: ${{ matrix.directory }}
+          BUILD_SCOPE: ${{ inputs.scope }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          selected=true
+          if [[ "$BUILD_SCOPE" == php-apps && "$IMAGE_DIRECTORY" != common_php_8.5.x/* ]]; then
+            selected=false
+          elif [[ "$EVENT_NAME" == push && "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- "$IMAGE_DIRECTORY" .env build-env.sh certs .github/workflows/publish_images.yml; then
+              selected=false
+            fi
+          fi
+          app_only=false
+          if [[ "$IMAGE_DIRECTORY" == common_php_8.5.x/* ]]; then
+            if [[ "$BUILD_SCOPE" == php-apps ]]; then
+              app_only=true
+            elif [[ "$EVENT_NAME" == push && "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+              if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- "$IMAGE_DIRECTORY/base" .env build-env.sh; then
+                app_only=true
+              fi
+            fi
+          fi
+          echo "build=$selected" >> "$GITHUB_OUTPUT"
+          echo "app_only=$app_only" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4.4.0
+        if: steps.select.outputs.build == 'true'
+      - uses: docker/setup-buildx-action@v4.4.1
+        if: steps.select.outputs.build == 'true'
+      - name: Check registry credentials
+        if: steps.select.outputs.build == 'true'
+        env:
+          GHCR_USERNAME: ${{ vars.GHCR_USERNAME }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${GHCR_USERNAME:?Set repository variable GHCR_USERNAME}"
+          : "${GHCR_TOKEN:?Set repository secret GHCR_TOKEN with package write access}"
+      - uses: docker/login-action@v4.6.0
+        if: steps.select.outputs.build == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ vars.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_TOKEN }}
+      - name: Build and publish images
+        if: steps.select.outputs.build == 'true'
+        working-directory: ${{ matrix.directory }}
+        env:
+          BUILD_SCRIPT: ${{ matrix.script }}
+          MENUFOLIO_BUILD_APP_ONLY: ${{ steps.select.outputs.app_only }}
+        run: bash -euo pipefail "$BUILD_SCRIPT"

@@ -1,0 +1,2 @@
+# Laravel scheduler is installed for the runtime application user.
+*       *       *       *       *       /usr/local/bin/php ${SRC_CONTAINER}/artisan schedule:run >> /dev/null 2>&1
