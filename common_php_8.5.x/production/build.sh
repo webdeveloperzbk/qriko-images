@@ -21,15 +21,15 @@ PATHS=(
     "/var/www/app"
 )
 
-if [[ "${MENUFOLIO_BUILD_APP_ONLY:-false}" != true ]]; then
-    echo "Building menufolio-php-cli-base-production..."
+if [[ "${QRIKO_BUILD_APP_ONLY:-false}" != true ]]; then
+    echo "Building qriko-php-cli-base-production..."
 
     docker buildx build \
         --platform linux/amd64 \
         --file base/Dockerfile \
-        "${MENUFOLIO_BUILD_ARGS[@]}" \
+        "${QRIKO_BUILD_ARGS[@]}" \
         --build-arg IMAGE_TAG="${VERSION}" \
-        --tag "ghcr.io/webdeveloperzbk/menufolio-php-cli-base-production:${VERSION}" \
+        --tag "ghcr.io/webdeveloperzbk/qriko-php-cli-base-production:${VERSION}" \
         --push \
         base
 fi
@@ -45,12 +45,12 @@ for i in "${!SERVICES[@]}"; do
         --platform linux/amd64 \
         --file "${DOCKERFILE}" \
         --build-context certs=../../certs \
-        "${MENUFOLIO_BUILD_ARGS[@]}" \
+        "${QRIKO_BUILD_ARGS[@]}" \
         --build-arg SERVICE_NAME="${SERVICE}" \
         --build-arg VERSION="${VERSION}" \
         --build-arg SRC_CONTAINER="${SRC_PATH}" \
         --build-arg LISTEN_PORT="${PORT}" \
-        --tag "ghcr.io/webdeveloperzbk/menufolio-${SERVICE}-production:${VERSION}" \
+        --tag "ghcr.io/webdeveloperzbk/qriko-${SERVICE}-production:${VERSION}" \
         --push \
         .
 done

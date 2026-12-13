@@ -12,14 +12,14 @@ ARG IMAGE_TAG=8.5.12-alpine3.24
 
 ENV USER_ID=2048 \
     GROUP_ID=2048 \
-    USER_NAME=menufolio \
-    GROUP_NAME=menufolio
+    USER_NAME=qriko \
+    GROUP_NAME=qriko
 
 # Environment variables
 ENV REDIS_VER=${REDIS_VER} \
     RDKAFKA_VER=${RDKAFKA_VER}
 
-LABEL name="ghcr.io/webdeveloperzbk/menufolio-php-cli-base-production:${IMAGE_TAG}"
+LABEL name="ghcr.io/webdeveloperzbk/qriko-php-cli-base-production:${IMAGE_TAG}"
 
 # System upgrade, install packages and PHP extensions in optimized layers
 RUN apk add --no-cache \

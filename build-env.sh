@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 
-# Public Menufolio build versions and image tags.
-MENUFOLIO_IMAGES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Public Qriko build versions and image tags.
+QRIKO_IMAGES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.env
-source "${MENUFOLIO_IMAGES_ROOT}/.env"
+source "${QRIKO_IMAGES_ROOT}/.env"
 
 PHP_CLI_TAG="${PHP_VER}-alpine3.24"
 PHP_CLI_LOCAL_TAG="${PHP_VER}-node${NODE_VER}-alpine3.24-xdebug"
 RUNTIME_TAG="php${PHP_VER}-nodejs${NODE_VER}"
 NGINX_TAG="${NGINX_VER}-alpine3.24"
 
-MENUFOLIO_BUILD_ARGS=(
+QRIKO_BUILD_ARGS=(
     --build-arg "PHP_VER=${PHP_VER}"
     --build-arg "NODE_VER=${NODE_VER}"
     --build-arg "COMPOSER_VER=${COMPOSER_VER}"

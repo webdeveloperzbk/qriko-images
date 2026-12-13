@@ -5,6 +5,6 @@ source ../../build-env.sh
 
 docker buildx build \
     --platform linux/amd64,linux/arm64/v8 \
-    "${MENUFOLIO_BUILD_ARGS[@]}" \
-    --tag "ghcr.io/webdeveloperzbk/menufolio-nginx-production:${NGINX_TAG}" \
+    "${QRIKO_BUILD_ARGS[@]}" \
+    --tag "ghcr.io/webdeveloperzbk/qriko-nginx-production:${NGINX_TAG}" \
     --push .

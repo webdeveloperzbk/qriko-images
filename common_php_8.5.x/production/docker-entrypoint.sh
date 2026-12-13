@@ -5,8 +5,8 @@ set -e
 # Дефолтные значения
 USER_ID=2048
 GROUP_ID=2048
-USER_NAME=menufolio
-GROUP_NAME=menufolio
+USER_NAME=qriko
+GROUP_NAME=qriko
 : ${START_ROADRUNNER:=true}
 : ${START_REVERB:=false}
 : ${START_QUEUE:=false}

@@ -1,4 +1,4 @@
-name: Publish Menufolio Docker images
+name: Publish Qriko Docker images
 
 on:
   push:
@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-menufolio-images-${{ github.ref }}
+  group: publish-qriko-images-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -120,5 +120,5 @@ jobs:
         working-directory: ${{ matrix.directory }}
         env:
           BUILD_SCRIPT: ${{ matrix.script }}
-          MENUFOLIO_BUILD_APP_ONLY: ${{ steps.select.outputs.app_only }}
+          QRIKO_BUILD_APP_ONLY: ${{ steps.select.outputs.app_only }}
         run: bash -euo pipefail "$BUILD_SCRIPT"

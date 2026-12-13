@@ -1,13 +1,13 @@
 ARG VERSION=8.5.12-node24.22.0-alpine3.24-xdebug
 
-FROM ghcr.io/webdeveloperzbk/menufolio-php-cli-base-local:${VERSION}
+FROM ghcr.io/webdeveloperzbk/qriko-php-cli-base-local:${VERSION}
 
 ARG SERVICE_NAME
 ARG VERSION
 ARG SRC_CONTAINER
 ARG LISTEN_PORT
 
-LABEL name="ghcr.io/webdeveloperzbk/menufolio-${SERVICE_NAME}-local:${VERSION}"
+LABEL name="ghcr.io/webdeveloperzbk/qriko-${SERVICE_NAME}-local:${VERSION}"
 
 COPY php.ini /usr/local/etc/php/php.ini.template
 COPY laravel_queue_payments /etc/init.d/laravel_queue_payments.template

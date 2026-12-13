@@ -19,7 +19,7 @@ ENV REDIS_VER=${REDIS_VER} \
     RDKAFKA_VER=${RDKAFKA_VER} \
     XDEBUG_VER=${XDEBUG_VER}
 
-LABEL name="ghcr.io/webdeveloperzbk/menufolio-php-cli-base-local:${IMAGE_TAG}"
+LABEL name="ghcr.io/webdeveloperzbk/qriko-php-cli-base-local:${IMAGE_TAG}"
 
 # System upgrade, install packages and PHP extensions in optimized layers
 RUN apk add --no-cache \
