@@ -1,6 +1,8 @@
 ARG VERSION=8.5.13-alpine3.25
 
-FROM ghcr.io/webdeveloperzbk/qriko-php-cli-base-production:${VERSION}
+ARG BASE_IMAGE=ghcr.io/webdeveloperzbk/qriko-php-cli-base-production:${VERSION}
+
+FROM ${BASE_IMAGE}
 
 ARG SERVICE_NAME
 ARG VERSION
@@ -10,18 +12,8 @@ ARG LISTEN_PORT
 LABEL name="ghcr.io/webdeveloperzbk/qriko-${SERVICE_NAME}-production:${VERSION}"
 
 COPY php.ini /usr/local/etc/php/php.ini
-COPY laravel_queue_payments /etc/init.d/laravel_queue_payments.template
-COPY laravel_queue_interactive /etc/init.d/laravel_queue_interactive.template
-COPY laravel_queue_files /etc/init.d/laravel_queue_files.template
-COPY laravel_queue_default /etc/init.d/laravel_queue_default.template
-COPY laravel_queue_mailing /etc/init.d/laravel_queue_mailing.template
-COPY laravel_queue_wss /etc/init.d/laravel_queue_wss.template
-COPY laravel_kafka /etc/init.d/laravel_kafka.template
-COPY laravel_reverb /etc/init.d/laravel_reverb.template
-COPY laravel_scheduler /etc/init.d/laravel_scheduler.template
-COPY crontab /etc/cron.d/cron.template
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-COPY healthcheck.sh /healthcheck.sh
+COPY --from=php-services --chmod=755 healthcheck.sh /healthcheck.sh
+COPY --from=php-services --chmod=755 start.sh /docker-entrypoint.sh
 
 COPY --from=certs Russian_Trusted_*.cer /tmp/
 
@@ -38,15 +30,16 @@ RUN for f in /tmp/Russian_Trusted_*.cer; do \
     && update-ca-certificates \
     && rm -f /tmp/Russian_Trusted_*.cer
 
-RUN chmod +x /docker-entrypoint.sh /healthcheck.sh && \
-    mkdir -p "${SRC_CONTAINER}" /var/log/php /var/cache/php /var/run/php && \
-    chmod 755 /var/log/php /var/cache/php /var/run/php
+RUN mkdir -p "${SRC_CONTAINER}" /var/log/php /var/cache/php /var/run/php && \
+    chown 2048:2048 /var/log/php /var/cache/php /var/run/php
 
 ENV SRC_CONTAINER=${SRC_CONTAINER}
+ENV OCTANE_STATE_FILE=/var/run/php/octane-server-state.json
 ENV LISTEN_PORT=${LISTEN_PORT}
 ENV ROADRUNNER_FILE_NAME=.rr.yaml
 
 WORKDIR ${SRC_CONTAINER}
+USER 2048:2048
 
 EXPOSE ${LISTEN_PORT}
 

@@ -3,30 +3,10 @@
 set -e
 
 # Дефолтные значения
-: ${USER_ID:=82}
-: ${GROUP_ID:=82}
-: ${USER_NAME:=www-data}
-: ${GROUP_NAME:=www-data}
-: ${START_ROADRUNNER:=true}
-: ${START_REVERB:=false}
-: ${START_QUEUE:=false}
-: ${START_CRON:=false}
-: ${START_KAFKA:=false}
-: ${REVERB_SERVER_HOST:=0.0.0.0}
-: ${REVERB_SERVER_PORT:=8080}
-export REVERB_SERVER_HOST REVERB_SERVER_PORT
-
-queue_services="laravel_queue_payments laravel_queue_interactive laravel_queue_files laravel_queue_default laravel_queue_mailing laravel_queue_wss"
-
-# Запускаем только очереди, выбранные для этого приложения.
-: "${QUEUE_NAMES:=default}"
-for queue in $QUEUE_NAMES; do
-    case "$queue" in
-        payments|interactive|files|default|mailing|wss) ;;
-        *) echo "Unsupported queue: $queue" >&2; exit 1 ;;
-    esac
-done
-export QUEUE_NAMES
+: "${USER_ID:=82}"
+: "${GROUP_ID:=82}"
+: "${USER_NAME:=www-data}"
+: "${GROUP_NAME:=www-data}"
 
 # Возвращает свободное имя пользователя или группы.
 # Числовой ID добавляется к имени, чтобы результат был предсказуемым.
@@ -133,161 +113,35 @@ create_user_and_group() {
     export USER_ID GROUP_ID USER_NAME GROUP_NAME
 }
 
-# Only prepare services enabled for this container role.
-select_services() {
-    managed_services=''
-    if [ "$START_QUEUE" = true ]; then
-        for queue in $QUEUE_NAMES; do
-            managed_services="$managed_services laravel_queue_${queue}"
-        done
-    fi
-    [ "$START_KAFKA" != true ] || managed_services="$managed_services laravel_kafka"
-    if [ "$START_REVERB" = true ] && { [ "$START_ROADRUNNER" = true ] || [ "$#" -gt 0 ]; }; then
-        managed_services="$managed_services laravel_reverb"
-    fi
-    [ "$START_CRON" != true ] || managed_services="$managed_services laravel_scheduler"
-}
-
 setup_environment() {
     HOME=$(getent passwd "$USER_NAME" | cut -d: -f6)
     export HOME
     mkdir -p "$HOME"
     chown "$USER_ID:$GROUP_ID" "$HOME"
-    if [ "$USER_NAME" != root ]; then
-        addgroup "$USER_NAME" sudo 2>/dev/null || true
-    fi
 }
 
 process_config_files() {
     envsubst '$PHP_TIMEZONE,$PHP_LATITUDE,$PHP_LONGITUDE' < /usr/local/etc/php/php.ini.template > /usr/local/etc/php/php.ini
-    for service in $managed_services; do
-        envsubst '$SRC_CONTAINER,$USER_NAME,$GROUP_NAME,$REVERB_SERVER_HOST,$REVERB_SERVER_PORT' < "/etc/init.d/${service}.template" > "/etc/init.d/${service}"
-        chmod +x "/etc/init.d/${service}"
-    done
 }
 
 set_permissions() {
     # Source, vendor and node_modules already belong to the checkout/image owner.
     # Only Laravel's writable directories may need ownership repaired at runtime.
-    mkdir -p "$SRC_CONTAINER/storage/logs" "$SRC_CONTAINER/bootstrap/cache" /var/run/php
-    chown -R "$USER_ID:$GROUP_ID" "$SRC_CONTAINER/storage" "$SRC_CONTAINER/bootstrap/cache" /var/run/php
+    mkdir -p "$SRC_CONTAINER/storage/app/private" "$SRC_CONTAINER/storage/app/public" \
+        "$SRC_CONTAINER/storage/framework/cache/data" "$SRC_CONTAINER/storage/framework/sessions" \
+        "$SRC_CONTAINER/storage/framework/views" "$SRC_CONTAINER/storage/logs" "$SRC_CONTAINER/bootstrap/cache" /var/run/php
+    chown "$USER_ID:$GROUP_ID" "$SRC_CONTAINER/storage" "$SRC_CONTAINER/storage/app" \
+        "$SRC_CONTAINER/storage/app/private" "$SRC_CONTAINER/storage/app/public"
+    chown -R "$USER_ID:$GROUP_ID" "$SRC_CONTAINER/storage/framework" "$SRC_CONTAINER/storage/logs" \
+        "$SRC_CONTAINER/bootstrap/cache" /var/run/php
     su-exec "$USER_NAME:$GROUP_NAME" test -r "$SRC_CONTAINER/artisan"
     su-exec "$USER_NAME:$GROUP_NAME" test -w "$SRC_CONTAINER/storage/logs"
     su-exec "$USER_NAME:$GROUP_NAME" test -w "$SRC_CONTAINER/bootstrap/cache"
 }
 
-prepare_service_logs() {
-    for service in $managed_services; do
-        for suffix in log err; do
-            file="$SRC_CONTAINER/storage/logs/$service.$suffix"
-            touch "$file"
-            chown "$USER_ID:$GROUP_ID" "$file"
-            chmod 0644 "$file"
-        done
-    done
-}
-
-# Docker restart сохраняет файлы OpenRC, но не процессы прошлого запуска.
-# Не доверяем одной отметке started: проверяем фактическое состояние службы.
-start_managed_service() {
-    case "$1" in
-        laravel_queue_payments|laravel_queue_interactive|laravel_queue_files|laravel_queue_default|laravel_queue_mailing|laravel_queue_wss|laravel_kafka|laravel_reverb|laravel_scheduler) ;;
-        *) echo "Unsupported managed service: $1" >&2; return 1 ;;
-    esac
-
-    if rc-service "$1" status >/dev/null 2>&1; then
-        return 0
-    fi
-
-    # zap сбрасывает состояние OpenRC без отправки сигналов старым PID.
-    # Старый PID может уже принадлежать другому процессу нового запуска.
-    rc-service "$1" zap
-    rm -f "/run/$1.pid"
-    rc-service "$1" start
-    rc-service "$1" status
-}
-
-start_services() {
-    if [ -z "$managed_services" ]; then
-        return
-    fi
-    # Docker restart retains OpenRC state; role selection must not use old runlevels.
-    for service in $queue_services laravel_kafka laravel_reverb laravel_scheduler; do
-        rc-update del "$service" default >/dev/null 2>&1 || true
-    done
-    openrc default >/dev/null 2>&1 || true
-
-    if [ "$START_CRON" = true ]; then
-        envsubst '$SRC_CONTAINER' < /etc/cron.d/cron.template > /tmp/app-crontab
-        /usr/bin/crontab -u "$USER_NAME" /tmp/app-crontab
-        rm -f /tmp/app-crontab
-    fi
-    for service in $managed_services; do
-        started_services="$started_services $service"
-        start_managed_service "$service"
-    done
-}
-
-# Keep PID 1 alive until the foreground process AND background services stop.
-main_pid=''
-started_services=''
-shutdown() {
-    result=$?
-    trap - EXIT
-    trap '' TERM INT
-    set +e
-    [ -z "$main_pid" ] || kill -TERM "$main_pid" 2>/dev/null
-    # Stop all workers concurrently so each has the full Docker grace period.
-    stop_pids=''
-    for service in $started_services; do
-        rc-service "$service" stop &
-        stop_pids="$stop_pids $!"
-    done
-    for stop_pid in $stop_pids; do
-        wait "$stop_pid"
-    done
-    [ -z "$main_pid" ] || wait "$main_pid"
-    exit "$result"
-}
-trap shutdown EXIT
-trap 'exit 0' TERM INT
-
-# Основная инициализация
-echo "Starting container initialization..."
-
-select_services "$@"
 create_user_and_group
 setup_environment
 process_config_files
 set_permissions
-prepare_service_logs
-start_services
 
-echo "Container initialization completed"
-echo "Running as user: $USER_NAME (ID: $USER_ID)"
-echo "Running as group: $GROUP_NAME (ID: $GROUP_ID)"
-
-if [ "$#" -gt 0 ]; then
-    su-exec "${USER_NAME}:${GROUP_NAME}" "$@" &
-elif [ "$START_ROADRUNNER" = "true" ]; then
-    # RoadRunner — основной процесс API-контейнера.
-    su-exec "${USER_NAME}:${GROUP_NAME}" /usr/local/bin/php -d variables_order=EGPCS "${SRC_CONTAINER}/artisan" octane:start \
-        --rr-config="${SRC_CONTAINER}/${ROADRUNNER_FILE_NAME}" \
-        --server=roadrunner \
-        --host=0.0.0.0 \
-        --rpc-host=127.0.0.1 \
-        --rpc-port=6001 \
-        --port="${LISTEN_PORT}" \
-        --watch \
-        --no-interaction \
-        --verbose &
-elif [ "$START_REVERB" = "true" ]; then
-    # В отдельном контейнере Reverb работает на переднем плане.
-    su-exec "${USER_NAME}:${GROUP_NAME}" /usr/local/bin/php "${SRC_CONTAINER}/artisan" reverb:start \
-        --host="$REVERB_SERVER_HOST" --port="$REVERB_SERVER_PORT" --no-interaction &
-else
-    echo "Enable START_ROADRUNNER or START_REVERB, or provide a foreground command." >&2
-    exit 1
-fi
-main_pid=$!
-wait "$main_pid"
+exec su-exec "$USER_NAME:$GROUP_NAME" /start.sh "$@"

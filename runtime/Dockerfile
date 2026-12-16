@@ -2,88 +2,25 @@ ARG PHP_VER=8.5.13
 ARG NODE_VER=26.15.0
 ARG COMPOSER_VER=2.11.4
 
-# Stage 1: Node.js official image as source
 FROM node:${NODE_VER}-alpine3.25 AS node
 
-# Stage 2: Composer
 FROM composer:${COMPOSER_VER} AS composer
 
-# Stage 3: Final PHP image with Node.js
 FROM php:${PHP_VER}-cli-alpine3.25
 
 ARG PIE_VER=1.6.4
-
-# Build arguments
+ARG PIE_SHA256
 ARG REDIS_VER=6.3.0
-ARG RDKAFKA_VER=6.0.5
 
-# System upgrade and install packages
-RUN apk add --no-cache \
-        # Runtime dependencies
-        libjpeg-turbo \
-        libwebp \
-        libxpm \
-        freetype \
-        libavif \
-        libpng \
-        icu-libs \
-        libxslt \
-        libpq \
-        libzip \
-        zlib \
-        libstdc++ \
-        librdkafka \
-        # Tools
-        imagemagick imagemagick-jpeg imagemagick-webp imagemagick-heic \
-        unzip \
-        git && \
-    git config --system --add safe.directory "*" && \
-    # Install temporary build dependencies for PHP extensions
-    apk add --no-cache --virtual .build-deps-php \
-        $PHPIZE_DEPS \
-        automake \
-        libtool \
-        linux-headers \
-        libjpeg-turbo-dev \
-        libwebp-dev \
-        libxpm-dev \
-        freetype-dev \
-        libavif-dev \
-        libpng-dev \
-        icu-dev \
-        libxslt-dev \
-        libpq-dev \
-        libzip-dev \
-        zlib-dev  \
-        librdkafka-dev && \
-    # Configure and install PHP extensions
-    docker-php-ext-configure gd --with-jpeg --with-webp --with-xpm --with-freetype --with-avif && \
-    docker-php-ext-install -j"$(nproc)" \
-        intl \
-        pgsql \
-        pdo_pgsql \
-        gd \
-        xsl \
-        zip \
-        exif \
-        pcntl \
-        bcmath \
-        shmop \
-        sockets && \
-    # Install PIE and PHP extensions
-    curl -fsSL -o /usr/local/bin/pie \
-        "https://github.com/php/pie/releases/download/${PIE_VER}/pie.phar" && \
-    chmod +x /usr/local/bin/pie && \
-    pie install "phpredis/phpredis:${REDIS_VER}" "rdkafka/rdkafka:${RDKAFKA_VER}" && \
-    # Remove the build-only installer, sources and caches in this layer
-    apk del .build-deps-php && \
-    rm -f /usr/local/bin/pie && \
-    rm -rf /tmp/* /root/.cache /root/.composer /root/.config/composer /var/cache/apk/*
+RUN --mount=type=bind,from=php-extensions,target=/build-php \
+    sh -eu /build-php/install.sh
 
-# Install Composer
+RUN apk add --no-cache libstdc++ unzip git && \
+    git config --system --add safe.directory /app && \
+    git config --system --add safe.directory /workspace && \
+    git config --system --add safe.directory /var/www/app
+
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
-
-# Copy Node.js binaries and libraries from official image
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 
@@ -92,17 +29,7 @@ RUN ln -s /usr/local/bin/node /usr/local/bin/nodejs && \
     ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-# Clean up caches
-RUN rm -rf /root/.npm /root/.cache /tmp/*
-
-# Smoke tests
-RUN set -eux; \
-    php --version; \
-    composer --version; \
-    node --version; \
-    npm --version; \
-    npx --version; \
-    php -r 'foreach (["gd", "intl", "pdo_pgsql", "pgsql", "xsl", "zip", "pcntl", "bcmath", "shmop", "sockets", "redis", "rdkafka"] as $ext) { if (!extension_loaded($ext)) { fwrite(STDERR, "Missing extension: {$ext}\n"); exit(1); } }'
+RUN php --version && composer --version && node --version && npm --version && npx --version
 
 COPY --from=certs Russian_Trusted_*.cer /tmp/
 

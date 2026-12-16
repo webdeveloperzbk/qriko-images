@@ -1,56 +1,6 @@
 #!/usr/bin/env bash
-
 set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+source ../build.sh
 
-cd "$(dirname "$0")"
-
-source ../../build-env.sh
-
-VERSION="${PHP_CLI_TAG}"
-DOCKERFILE="Dockerfile"
-
-SERVICES=(
-    "app"
-)
-
-PORTS=(
-    "9000"
-)
-
-PATHS=(
-    "/var/www/app"
-)
-
-if [[ "${QRIKO_BUILD_APP_ONLY:-false}" != true ]]; then
-    echo "Building qriko-php-cli-base-production..."
-
-    docker buildx build \
-        --platform linux/amd64 \
-        --file base/Dockerfile \
-        "${QRIKO_BUILD_ARGS[@]}" \
-        --build-arg IMAGE_TAG="${VERSION}" \
-        --tag "ghcr.io/webdeveloperzbk/qriko-php-cli-base-production:${VERSION}" \
-        --push \
-        base
-fi
-
-for i in "${!SERVICES[@]}"; do
-    SERVICE="${SERVICES[$i]}"
-    PORT="${PORTS[$i]}"
-    SRC_PATH="${PATHS[$i]}"
-
-    echo "Building ${SERVICE}-production..."
-
-    docker buildx build \
-        --platform linux/amd64 \
-        --file "${DOCKERFILE}" \
-        --build-context certs=../../certs \
-        "${QRIKO_BUILD_ARGS[@]}" \
-        --build-arg SERVICE_NAME="${SERVICE}" \
-        --build-arg VERSION="${VERSION}" \
-        --build-arg SRC_CONTAINER="${SRC_PATH}" \
-        --build-arg LISTEN_PORT="${PORT}" \
-        --tag "ghcr.io/webdeveloperzbk/qriko-${SERVICE}-production:${VERSION}" \
-        --push \
-        .
-done
+build_php production

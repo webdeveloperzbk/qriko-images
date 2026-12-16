@@ -3,24 +3,14 @@ name: Publish Qriko Docker images
 on:
   push:
     branches: [main]
-    paths:
-      - .env
-      - .gitignore
-      - build-env.sh
-      - certs/**
-      - common_php_8.5.x/**
-      - runtime/**
-      - frontend_ssr/**
-      - frontend_hmr/**
-      - nginx/**
-      - .github/workflows/publish_images.yml
   workflow_dispatch:
     inputs:
       scope:
         description: Images to publish
         type: choice
-        options: [all, php-apps]
+        options: [all, php-apps, runtime, php-local, php-production, hmr, ssr, nginx, nginx-local, nginx-production, postgres]
         default: all
+        required: true
 
 permissions:
   contents: read
@@ -28,97 +18,112 @@ permissions:
 concurrency:
   group: publish-qriko-images-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
-  publish:
-    name: Publish ${{ matrix.image }}
+  prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 5
     permissions:
       contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: runtime
-            directory: runtime
-            script: buildx.txt
-          - image: Frontend SSR
-            directory: frontend_ssr
-            script: buildx.txt
-          - image: Frontend HMR
-            directory: frontend_hmr/local
-            script: buildx.txt
-          - image: PHP CLI local
-            directory: common_php_8.5.x/local
-            script: build.sh
-          - image: PHP CLI production
-            directory: common_php_8.5.x/production
-            script: build.sh
-          - image: Nginx local
-            directory: nginx/local
-            script: buildx.txt
-          - image: Nginx production
-            directory: nginx/production
-            script: buildx.txt
+      actions: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Test image selection and publication checks
+        run: PYTHONPATH=.github/ci python3 -B -m unittest discover -s .github/tests
       - name: Select affected images
-        id: select
+        id: plan
         env:
-          IMAGE_DIRECTORY: ${{ matrix.directory }}
+          GH_TOKEN: ${{ github.token }}
           BUILD_SCOPE: ${{ inputs.scope }}
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          selected=true
-          if [[ "$BUILD_SCOPE" == php-apps && "$IMAGE_DIRECTORY" != common_php_8.5.x/* ]]; then
-            selected=false
-          elif [[ "$EVENT_NAME" == push && "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
-            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- "$IMAGE_DIRECTORY" .env build-env.sh certs .github/workflows/publish_images.yml; then
-              selected=false
-            fi
+          export LAST_SUCCESS_SHA=""
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            LAST_SUCCESS_SHA=$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/publish_images.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""') || LAST_SUCCESS_SHA=""
           fi
-          app_only=false
-          if [[ "$IMAGE_DIRECTORY" == common_php_8.5.x/* ]]; then
-            if [[ "$BUILD_SCOPE" == php-apps ]]; then
-              app_only=true
-            elif [[ "$EVENT_NAME" == push && "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
-              if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- "$IMAGE_DIRECTORY/base" .env build-env.sh; then
-                app_only=true
-              fi
-            fi
-          fi
-          echo "build=$selected" >> "$GITHUB_OUTPUT"
-          echo "app_only=$app_only" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4.4.0
-        if: steps.select.outputs.build == 'true'
-      - uses: docker/setup-buildx-action@v4.4.1
-        if: steps.select.outputs.build == 'true'
-      - name: Check registry credentials
-        if: steps.select.outputs.build == 'true'
-        env:
-          GHCR_USERNAME: ${{ vars.GHCR_USERNAME }}
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
-        run: |
-          set -euo pipefail
-          : "${GHCR_USERNAME:?Set repository variable GHCR_USERNAME}"
-          : "${GHCR_TOKEN:?Set repository secret GHCR_TOKEN with package write access}"
+          python3 -B .github/ci/plan.py
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.count != '0'
+    name: Build and verify ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/login-action@v4.6.0
-        if: steps.select.outputs.build == 'true'
         with:
           registry: ghcr.io
           username: ${{ vars.GHCR_USERNAME }}
           password: ${{ secrets.GHCR_TOKEN }}
-      - name: Build and publish images
-        if: steps.select.outputs.build == 'true'
+      - uses: docker/setup-qemu-action@v4.4.0
+        if: contains(matrix.platforms, 'arm64')
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4.4.1
+      - name: Build by digest and verify each platform
         working-directory: ${{ matrix.directory }}
         env:
           BUILD_SCRIPT: ${{ matrix.script }}
-          QRIKO_BUILD_APP_ONLY: ${{ steps.select.outputs.app_only }}
+          QRIKO_BUILD_APP_ONLY: ${{ matrix.app_only }}
+          QRIKO_PLATFORMS: ${{ matrix.platforms }}
+          QRIKO_DIGESTS: ${{ runner.temp }}/digests
         run: bash -euo pipefail "$BUILD_SCRIPT"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: digests-${{ matrix.id }}
+          path: ${{ runner.temp }}/digests/*.digest
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prevent a manual run or retry from rolling back main
+        if: github.event_name == 'workflow_dispatch' || github.run_attempt != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$GITHUB_SHA" != "$head" ]]; then
+            echo "::error::Cannot republish an older commit. Run the workflow from the current main."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - uses: docker/login-action@v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ vars.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_TOKEN }}
+      - uses: docker/setup-buildx-action@v4.4.1
+      - name: Publish verified tags
+        env:
+          QRIKO_MATRIX: ${{ needs.prepare.outputs.matrix }}
+          QRIKO_DIGESTS: ${{ runner.temp }}/digests
+        run: bash .github/ci/publish.sh

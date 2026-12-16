@@ -3,9 +3,6 @@ set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source ../build-env.sh
 
-docker buildx build \
-    --platform linux/amd64,linux/arm64/v8 \
-    --build-context certs=../certs \
-    "${QRIKO_BUILD_ARGS[@]}" \
-    --tag "ghcr.io/webdeveloperzbk/qriko-runtime:${RUNTIME_TAG}" \
-    --push .
+build_php_base runtime \
+    --build-context php-extensions=../common_php_8.5.x/extensions \
+    --build-context certs=../certs .

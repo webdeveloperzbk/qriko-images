@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+source ../build-env.sh
+
+build_image postgres \
+    --build-arg "POSTGRES_IMAGE=postgres:${POSTGRES_VER}-alpine3.25@${POSTGRES_DIGEST}" \
+    --build-arg "POSTGIS_VER=$POSTGIS_VER" \
+    --build-arg "POSTGIS_SHA256=$POSTGIS_SHA256" .

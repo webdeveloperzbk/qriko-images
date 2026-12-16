@@ -1,6 +1,8 @@
 ARG VERSION=8.5.13-node26.15.0-alpine3.25
 
-FROM ghcr.io/webdeveloperzbk/qriko-php-cli-base-local:${VERSION}
+ARG BASE_IMAGE=ghcr.io/webdeveloperzbk/qriko-php-cli-base-local:${VERSION}
+
+FROM ${BASE_IMAGE}
 
 ARG SERVICE_NAME
 ARG VERSION
@@ -10,18 +12,9 @@ ARG LISTEN_PORT
 LABEL name="ghcr.io/webdeveloperzbk/qriko-${SERVICE_NAME}-local:${VERSION}"
 
 COPY php.ini /usr/local/etc/php/php.ini.template
-COPY laravel_queue_payments /etc/init.d/laravel_queue_payments.template
-COPY laravel_queue_interactive /etc/init.d/laravel_queue_interactive.template
-COPY laravel_queue_files /etc/init.d/laravel_queue_files.template
-COPY laravel_queue_default /etc/init.d/laravel_queue_default.template
-COPY laravel_queue_mailing /etc/init.d/laravel_queue_mailing.template
-COPY laravel_queue_wss /etc/init.d/laravel_queue_wss.template
-COPY laravel_kafka /etc/init.d/laravel_kafka.template
-COPY laravel_reverb /etc/init.d/laravel_reverb.template
-COPY laravel_scheduler /etc/init.d/laravel_scheduler.template
-COPY crontab /etc/cron.d/cron.template
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-COPY healthcheck.sh /healthcheck.sh
+COPY --from=php-services --chmod=755 healthcheck.sh /healthcheck.sh
+COPY --from=php-services --chmod=755 start.sh /start.sh
+COPY --chmod=755 docker-entrypoint.sh /docker-entrypoint.sh
 
 COPY --from=certs Russian_Trusted_*.cer /tmp/
 
@@ -38,12 +31,13 @@ RUN for f in /tmp/Russian_Trusted_*.cer; do \
     && update-ca-certificates \
     && rm -f /tmp/Russian_Trusted_*.cer
 
-RUN chmod +x /docker-entrypoint.sh /healthcheck.sh && \
-    mkdir -p "${SRC_CONTAINER}" /var/log/php /var/cache/php /var/run/php && \
+RUN mkdir -p "${SRC_CONTAINER}" /var/log/php /var/cache/php /var/run/php && \
     chmod 755 /var/log/php /var/cache/php /var/run/php
 
 ENV SRC_CONTAINER=${SRC_CONTAINER}
+ENV OCTANE_STATE_FILE=/var/run/php/octane-server-state.json
 ENV LISTEN_PORT=${LISTEN_PORT}
+ENV OCTANE_WATCH=true
 ENV ROADRUNNER_FILE_NAME=.rr.local.yaml
 
 WORKDIR ${SRC_CONTAINER}
@@ -51,6 +45,6 @@ WORKDIR ${SRC_CONTAINER}
 EXPOSE ${LISTEN_PORT}
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD ["/healthcheck.sh"]
+    CMD exec su-exec "${USER_ID:-82}:${GROUP_ID:-82}" /healthcheck.sh
 
 ENTRYPOINT ["/docker-entrypoint.sh"]

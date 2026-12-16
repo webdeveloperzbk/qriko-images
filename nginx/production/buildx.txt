@@ -3,8 +3,4 @@ set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source ../../build-env.sh
 
-docker buildx build \
-    --platform linux/amd64,linux/arm64/v8 \
-    "${QRIKO_BUILD_ARGS[@]}" \
-    --tag "ghcr.io/webdeveloperzbk/qriko-nginx-production:${NGINX_TAG}" \
-    --push .
+build_image nginx-production --build-arg "NGINX_VER=$NGINX_VER" .

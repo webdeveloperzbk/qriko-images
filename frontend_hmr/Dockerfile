@@ -13,7 +13,7 @@ WORKDIR /var/www/app
 COPY --chmod=755 docker-entrypoint.sh /qriko-entrypoint.sh
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD wget -q -T 3 -O /dev/null --header='Host: qriko-local.ru' http://127.0.0.1:5173/@vite/client
+    CMD wget -q -T 3 -O /dev/null --header='Host: qriko.local' http://127.0.0.1:5173/@vite/client
 
 ENTRYPOINT ["/qriko-entrypoint.sh"]
 CMD ["npm", "run", "dev", "--", "--mode", "hmr"]
