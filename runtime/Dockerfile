@@ -1,17 +1,17 @@
-ARG PHP_VER=8.5.12
-ARG NODE_VER=24.22.0
-ARG COMPOSER_VER=2.11.1
+ARG PHP_VER=8.5.13
+ARG NODE_VER=26.15.0
+ARG COMPOSER_VER=2.11.4
 
 # Stage 1: Node.js official image as source
-FROM node:${NODE_VER}-alpine3.24 AS node
+FROM node:${NODE_VER}-alpine3.25 AS node
 
 # Stage 2: Composer
 FROM composer:${COMPOSER_VER} AS composer
 
 # Stage 3: Final PHP image with Node.js
-FROM php:${PHP_VER}-cli-alpine3.24
+FROM php:${PHP_VER}-cli-alpine3.25
 
-ARG PIE_VER=1.5.5
+ARG PIE_VER=1.6.4
 
 # Build arguments
 ARG REDIS_VER=6.3.0

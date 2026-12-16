@@ -6,5 +6,5 @@ source ../../build-env.sh
 docker buildx build \
     --platform linux/amd64,linux/arm64/v8 \
     --build-arg "NODE_VER=${NODE_VER}" \
-    --tag "ghcr.io/webdeveloperzbk/qriko-hmr-local:${NODE_VER}-alpine3.24" \
+    --tag "ghcr.io/webdeveloperzbk/qriko-hmr-local:${NODE_VER}-alpine3.25" \
     --push .

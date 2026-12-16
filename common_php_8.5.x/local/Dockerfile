@@ -1,4 +1,4 @@
-ARG VERSION=8.5.12-node24.22.0-alpine3.24-xdebug
+ARG VERSION=8.5.13-node26.15.0-alpine3.25
 
 FROM ghcr.io/webdeveloperzbk/qriko-php-cli-base-local:${VERSION}
 

@@ -1,23 +1,21 @@
-ARG PHP_VER=8.5.12
-ARG NODE_VER=24.22.0
-ARG COMPOSER_VER=2.11.1
+ARG PHP_VER=8.5.13
+ARG NODE_VER=26.15.0
+ARG COMPOSER_VER=2.11.4
 
-FROM node:${NODE_VER}-alpine3.24 AS node
+FROM node:${NODE_VER}-alpine3.25 AS node
 
 FROM composer:${COMPOSER_VER} AS composer
 
-FROM php:${PHP_VER}-cli-alpine3.24
+FROM php:${PHP_VER}-cli-alpine3.25
 
-ARG PIE_VER=1.5.5
+ARG PIE_VER=1.6.4
 ARG REDIS_VER=6.3.0
 ARG RDKAFKA_VER=6.0.5
-ARG IMAGE_TAG=8.5.12-node24.22.0-alpine3.24-xdebug
-ARG XDEBUG_VER=3.5.3
+ARG IMAGE_TAG=8.5.13-node26.15.0-alpine3.25
 
 # Environment variables
 ENV REDIS_VER=${REDIS_VER} \
-    RDKAFKA_VER=${RDKAFKA_VER} \
-    XDEBUG_VER=${XDEBUG_VER}
+    RDKAFKA_VER=${RDKAFKA_VER}
 
 LABEL name="ghcr.io/webdeveloperzbk/qriko-php-cli-base-local:${IMAGE_TAG}"
 
@@ -92,7 +90,7 @@ RUN apk add --no-cache --virtual .build-deps-php \
     curl -fsSL -o /usr/local/bin/pie \
         "https://github.com/php/pie/releases/download/${PIE_VER}/pie.phar" && \
     chmod +x /usr/local/bin/pie && \
-    pie install "phpredis/phpredis:${REDIS_VER}" "rdkafka/rdkafka:${RDKAFKA_VER}" "xdebug/xdebug:${XDEBUG_VER}" && \
+    pie install "phpredis/phpredis:${REDIS_VER}" "rdkafka/rdkafka:${RDKAFKA_VER}" && \
     # Remove the build-only installer, sources and caches in this layer
     apk del .build-deps-php && \
     rm -f /usr/local/bin/pie && \
@@ -126,7 +124,6 @@ RUN cp "/usr/share/zoneinfo/${TZ}" /etc/localtime && echo "${TZ}" > /etc/timezon
 RUN php --version && \
     php -m | grep -q '^redis$' && \
     php -m | grep -q '^rdkafka$' && \
-    php -m | grep -q '^xdebug$' && \
     php -m | grep -q '^pdo_pgsql$' && \
     php -m | grep -q '^gd$' && \
     composer --version && \

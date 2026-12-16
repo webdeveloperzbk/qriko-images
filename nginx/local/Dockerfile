@@ -1,4 +1,4 @@
-ARG NGINX_VER=1.31.8
+ARG NGINX_VER=1.31.11
 
 FROM nginx:${NGINX_VER}-alpine3.24
 

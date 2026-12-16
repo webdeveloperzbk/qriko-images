@@ -1,4 +1,4 @@
-ARG VERSION=8.5.12-alpine3.24
+ARG VERSION=8.5.13-alpine3.25
 
 FROM ghcr.io/webdeveloperzbk/qriko-php-cli-base-production:${VERSION}
 

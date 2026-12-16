@@ -1,6 +1,6 @@
-ARG NODE_VER=24.22.0
+ARG NODE_VER=26.15.0
 
-FROM node:${NODE_VER}-alpine3.24
+FROM node:${NODE_VER}-alpine3.25
 
 ARG NODE_VER
 LABEL name="ghcr.io/webdeveloperzbk/qriko-frontend-ssr:${NODE_VER}"

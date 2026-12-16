@@ -159,7 +159,7 @@ setup_environment() {
 }
 
 process_config_files() {
-    envsubst '$PHP_TIMEZONE,$PHP_LATITUDE,$PHP_LONGITUDE,$SRC_CONTAINER' < /usr/local/etc/php/php.ini.template > /usr/local/etc/php/php.ini
+    envsubst '$PHP_TIMEZONE,$PHP_LATITUDE,$PHP_LONGITUDE' < /usr/local/etc/php/php.ini.template > /usr/local/etc/php/php.ini
     for service in $managed_services; do
         envsubst '$SRC_CONTAINER,$USER_NAME,$GROUP_NAME,$REVERB_SERVER_HOST,$REVERB_SERVER_PORT' < "/etc/init.d/${service}.template" > "/etc/init.d/${service}"
         chmod +x "/etc/init.d/${service}"
