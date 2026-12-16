@@ -15,7 +15,7 @@ ARG REDIS_VER=6.3.0
 RUN --mount=type=bind,from=php-extensions,target=/build-php \
     sh -eu /build-php/install.sh
 
-RUN apk add --no-cache libstdc++ unzip git && \
+RUN apk add --no-cache libatomic libstdc++ unzip git && \
     git config --system --add safe.directory /app && \
     git config --system --add safe.directory /workspace && \
     git config --system --add safe.directory /var/www/app

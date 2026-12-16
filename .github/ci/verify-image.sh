@@ -4,22 +4,28 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source ../../build-env.sh
 
 name=$1
-image=$2
+reference=$2
 
 # Аттестации BuildKit не являются платформами для запуска контейнера.
-manifest=$(docker buildx imagetools inspect --raw "$image")
+manifest=$(docker buildx imagetools inspect --raw "$reference")
 if jq -e 'has("manifests")' <<< "$manifest" >/dev/null; then
-    platforms=$(jq -c '[.manifests[] |
+    descriptors=$(jq -c '[.manifests[] |
         select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") |
-        .platform]' <<< "$manifest")
+        .platform + {digest}]' <<< "$manifest")
 else
-    platforms=$(docker buildx imagetools inspect --format '{{json .Image}}' "$image" | jq -c '[.]')
+    descriptors=$(docker buildx imagetools inspect --format '{{json .Image}}' "$reference" |
+        jq -c --arg digest "${reference##*@}" '[{os, architecture, variant, digest: $digest}]')
 fi
 
+platforms=$(jq -c 'map({
+    name: (.os + "/" + .architecture +
+        (if .variant then "/" + .variant elif .architecture == "arm64" then "/v8" else "" end)),
+    digest
+})' <<< "$descriptors")
 if ! jq -e --arg expected "$QRIKO_PLATFORMS" '
-    map(.os + "/" + .architecture +
-        (if .variant then "/" + .variant elif .architecture == "arm64" then "/v8" else "" end))
-    | sort == ($expected | split(",") | sort)' <<< "$platforms" >/dev/null; then
+    (map(.name) | sort) == ($expected | split(",") | sort)
+    and all(.[]; .digest | test("^sha256:[0-9a-f]{64}$"))
+    and (map(.digest) | unique | length) == length' <<< "$platforms" >/dev/null; then
     echo "::error::Expected $QRIKO_PLATFORMS for $name, got $platforms"
     exit 1
 fi
@@ -46,6 +52,9 @@ esac
 
 IFS=, read -ra targets <<< "$QRIKO_PLATFORMS"
 for platform in "${targets[@]}"; do
+    # Классическое хранилище Docker не может привязать два разных образа к одному digest индекса.
+    digest=$(jq -er --arg platform "$platform" '.[] | select(.name == $platform) | .digest' <<< "$platforms")
+    image="${reference%@*}@$digest"
     echo "Checking $image on $platform"
     run=(docker run --platform "$platform" "${options[@]}")
     case "$name" in

@@ -19,7 +19,7 @@ RUN --mount=type=bind,from=php-extensions,target=/build-php \
     sh -eu /build-php/install.sh
 
 RUN apk add --no-cache gettext-envsubst su-exec tzdata \
-        libstdc++ iputils-ping mc vim nano bash bash-completion git && \
+        libatomic libstdc++ iputils-ping mc vim nano bash bash-completion git && \
     git config --system --add safe.directory /var/www/app
 
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
