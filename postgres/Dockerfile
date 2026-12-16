@@ -12,12 +12,15 @@ RUN read -r -a llvm_deps <<< "${DOCKER_PG_LLVM_DEPS:?}" \
 ARG POSTGIS_VER=3.7.0
 ARG POSTGIS_SHA256
 WORKDIR /usr/src/postgis
+# В PostGIS 3.7.0 два задания utils одновременно создают и удаляют topology.sql.tmp.
+# Выполняем их последовательно, сохраняя параллельную компиляцию модулей.
 RUN curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
         -o /tmp/postgis.tar.gz "https://download.osgeo.org/postgis/source/postgis-${POSTGIS_VER}.tar.gz" \
     && echo "${POSTGIS_SHA256}  /tmp/postgis.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/postgis.tar.gz --strip-components=1 \
     && ./configure --with-pgconfig=/usr/local/bin/pg_config \
         --without-raster --without-topology --without-sfcgal \
+    && printf '\n.NOTPARALLEL:\n' >> utils/Makefile \
     && make -j"$(nproc)" \
     && make DESTDIR=/out install \
     && scanelf --needed --nobanner --format '%n#p' /out/usr/local/lib/postgresql/postgis-*.so \
