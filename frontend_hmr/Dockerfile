@@ -1,4 +1,4 @@
-ARG NODE_VER=26.15.0
+ARG NODE_VER=26.15.1
 
 FROM node:${NODE_VER}-alpine3.25
 

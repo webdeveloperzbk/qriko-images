@@ -1,4 +1,4 @@
-ARG PHP_VER=8.5.13
+ARG PHP_VER=8.5.14
 
 FROM php:${PHP_VER}-cli-alpine3.25
 
